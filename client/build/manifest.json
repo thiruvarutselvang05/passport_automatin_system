@@ -1,0 +1,20 @@
+{
+  "name": "AppointMed",
+  "short_name": "AppointMed",
+  "description": "Healthcare appointment scheduling platform",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#6366f1",
+  "orientation": "portrait",
+  "icons": [
+    {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ],
+  "categories": ["health", "medical", "lifestyle"],
+  "screenshots": [],
+  "shortcuts": [
+    {"name": "Book Appointment", "url": "/dashboard/book", "description": "Quick booking"},
+    {"name": "My Appointments", "url": "/dashboard/appointments", "description": "View appointments"}
+  ]
+}

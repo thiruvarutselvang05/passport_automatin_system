@@ -1,0 +1,44 @@
+{
+  "properties": [
+    {
+      "name": "app.jwt.secret",
+      "type": "java.lang.String"
+    },
+    {
+      "name": "app.jwt.expiration-ms",
+      "type": "java.lang.Long"
+    },
+    {
+      "name": "app.jwt.refresh-expiration-ms",
+      "type": "java.lang.Long"
+    },
+    {
+      "name": "app.oauth2.redirect-uri",
+      "type": "java.lang.String"
+    },
+    {
+      "name": "app.cors.allowed-origins",
+      "type": "java.lang.String"
+    },
+    {
+      "name": "app.upload.dir",
+      "type": "java.lang.String"
+    },
+    {
+      "name": "socketio.port",
+      "type": "java.lang.Integer"
+    },
+    {
+      "name": "socketio.origin",
+      "type": "java.lang.String"
+    },
+    {
+      "name": "razorpay.key-id",
+      "type": "java.lang.String"
+    },
+    {
+      "name": "razorpay.key-secret",
+      "type": "java.lang.String"
+    }
+  ]
+}

@@ -1,0 +1,507 @@
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { EcgCanvas, NeonCard } from '../components/DribbbleAnimations';
+import { useTheme } from '../context/ThemeContext';
+
+/* ── Hooks ── */
+function useCounter(target, dur = 2200, start = false) {
+  const [v, setV] = useState(0);
+  useEffect(() => {
+    if (!start) return;
+    let s = 0; const step = target / (dur / 16);
+    const t = setInterval(() => { s = Math.min(s + step, target); setV(Math.floor(s)); if (s >= target) clearInterval(t); }, 16);
+    return () => clearInterval(t);
+  }, [target, dur, start]);
+  return v;
+}
+function useInView(ref) {
+  const [iv, setIv] = useState(false);
+  useEffect(() => {
+    const obs = new IntersectionObserver(([e]) => { if (e.isIntersecting) setIv(true); }, { threshold: 0.1 });
+    if (ref.current) obs.observe(ref.current);
+    return () => obs.disconnect();
+  }, [ref]);
+  return iv;
+}
+function useMouse() {
+  const [pos, setPos] = useState({ x: 0, y: 0 });
+  useEffect(() => {
+    const h = e => setPos({ x: e.clientX, y: e.clientY });
+    window.addEventListener('mousemove', h, { passive: true });
+    return () => window.removeEventListener('mousemove', h);
+  }, []);
+  return pos;
+}
+
+const FEATURES = [
+  { icon: '🔬', title: 'Smart Booking',      desc: 'Real-time slot availability with instant confirmations.',    color: '#00d4ff', accent: 'rgba(0,212,255,0.12)'  },
+  { icon: '⚡', title: 'Smart Reminders',     desc: '7-day, 24h, 1h automated email & push notifications.',      color: '#a855f7', accent: 'rgba(168,85,247,0.12)' },
+  { icon: '💳', title: 'Razorpay Payments',  desc: 'Card, UPI, NetBanking. Auto-invoices & instant refunds.',    color: '#10b981', accent: 'rgba(16,185,129,0.12)' },
+  { icon: '📊', title: 'Health Analytics',    desc: 'Interactive dashboards tracking your complete health journey.', color: '#f59e0b', accent: 'rgba(245,158,11,0.12)' },
+  { icon: '💬', title: 'Real-time Chat',      desc: 'Secure messaging. Voice notes, reactions, read receipts.',   color: '#ec4899', accent: 'rgba(236,72,153,0.12)' },
+  { icon: '📹', title: 'Video Consults',      desc: 'Virtual appointments from anywhere in the world.',            color: '#06b6d4', accent: 'rgba(6,182,212,0.12)'  },
+  { icon: '🏆', title: 'Loyalty & Rewards',   desc: 'Earn points on every booking. Referral bonuses & coupons.',  color: '#fbbf24', accent: 'rgba(251,191,36,0.12)' },
+  { icon: '🔐', title: 'Bank-Grade Security', desc: 'OTP verification, 2FA, end-to-end encryption. HIPAA-ready.', color: '#34d399', accent: 'rgba(52,211,153,0.12)' },
+];
+const TESTIMONIALS = [
+  { name: 'Priya Sharma',     role: 'Patient',      avatar: '👩',   rating: 5, text: 'AppointMed completely changed how I manage my health. The Iron Man–style interface is stunning and the reminders are lifesavers!' },
+  { name: 'Dr. Rajesh Kumar', role: 'Cardiologist', avatar: '👨‍⚕️', rating: 5, text: 'The earnings dashboard and slot management save me 3+ hours every week. Best platform I have ever used.' },
+  { name: 'Ananya Patel',     role: 'Patient',      avatar: '👩',   rating: 5, text: 'Booked my first appointment in under 2 minutes. Razorpay integration is flawless. Absolutely love it!' },
+];
+const PLANS = [
+  { name: 'Free',   price: 0,   features: ['5 appointments/mo', 'Email reminders', 'Basic profile', 'Payment history'],                                               cta: 'Launch Free',    highlight: false, color: '#6366f1' },
+  { name: 'Pro',    price: 299, features: ['Unlimited appointments', 'SMS + Push alerts', 'Priority support', 'Document vault', 'Video consults', 'AI match'],        cta: 'Activate Pro',   highlight: true,  color: '#00d4ff' },
+  { name: 'Family', price: 599, features: ['Everything in Pro', '5 family members', 'Shared health records', 'Family dashboard', 'Emergency alerts'],                 cta: 'Suit Up Family', highlight: false, color: '#10b981' },
+];
+
+/* ══════════════════════════════════════════════════════════
+   BACKGROUND PARTICLE FIELD
+══════════════════════════════════════════════════════════ */
+function ParticleField() {
+  const canvasRef = useRef(null);
+  useEffect(() => {
+    const canvas = canvasRef.current; if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    let W = canvas.width = window.innerWidth, H = canvas.height = window.innerHeight;
+    const resize = () => { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; };
+    window.addEventListener('resize', resize);
+    const particles = Array.from({ length: 80 }, () => ({
+      x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.5 + 0.4,
+      vx: (Math.random() - 0.5) * 0.35, vy: (Math.random() - 0.5) * 0.35,
+      alpha: Math.random() * 0.4 + 0.08, color: Math.random() > 0.5 ? '#00d4ff' : '#6366f1',
+    }));
+    let raf;
+    const draw = () => {
+      ctx.clearRect(0, 0, W, H);
+      particles.forEach(p => {
+        p.x += p.vx; p.y += p.vy;
+        if (p.x < 0) p.x = W; if (p.x > W) p.x = 0;
+        if (p.y < 0) p.y = H; if (p.y > H) p.y = 0;
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = p.color + Math.floor(p.alpha * 255).toString(16).padStart(2, '0');
+        ctx.fill();
+      });
+      for (let i = 0; i < particles.length; i++) for (let j = i+1; j < particles.length; j++) {
+        const dx = particles[i].x - particles[j].x, dy = particles[i].y - particles[j].y;
+        const d = Math.sqrt(dx*dx+dy*dy);
+        if (d < 100) { ctx.beginPath(); ctx.moveTo(particles[i].x, particles[i].y); ctx.lineTo(particles[j].x, particles[j].y); ctx.strokeStyle=`rgba(0,212,255,${(1-d/100)*0.1})`; ctx.lineWidth=0.5; ctx.stroke(); }
+      }
+      raf = requestAnimationFrame(draw);
+    };
+    draw();
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', resize); };
+  }, []);
+  return <canvas ref={canvasRef} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }} />;
+}
+
+/* ══ Fallback SVG Arc Reactor ══ */
+function ArcReactor({ size = 100, style = {} }) {
+  return (
+    <div style={{ width: size, height: size, position: 'relative', ...style }}>
+      <svg viewBox="0 0 120 120" width={size} height={size}>
+        <circle cx="60" cy="60" r="56" fill="none" stroke="rgba(0,212,255,0.4)" strokeWidth="1"
+          style={{ animation: 'arcRotate 8s linear infinite', transformOrigin: '60px 60px' }} />
+        <circle cx="60" cy="60" r="44" fill="none" stroke="rgba(99,102,241,0.3)" strokeWidth="1.5"
+          strokeDasharray="20 10" style={{ animation: 'arcRotate 5s linear infinite reverse', transformOrigin: '60px 60px' }} />
+        {[0,45,90,135,180,225,270,315].map((a,i) => (
+          <line key={i} x1="60" y1="60" x2={60+32*Math.cos(a*Math.PI/180)} y2={60+32*Math.sin(a*Math.PI/180)} stroke="rgba(0,212,255,0.2)" strokeWidth="1" />
+        ))}
+        <polygon points="60,32 83,46 83,74 60,88 37,74 37,46" fill="rgba(0,212,255,0.04)" stroke="rgba(0,212,255,0.35)" strokeWidth="1" />
+        <circle cx="60" cy="60" r="18" fill="rgba(0,212,255,0.06)" stroke="rgba(0,212,255,0.5)" strokeWidth="1.5" />
+        <circle cx="60" cy="60" r="8" fill="#00d4ff" style={{ filter: 'drop-shadow(0 0 8px #00d4ff)', animation: 'arcPulse 2s ease-in-out infinite' }} />
+      </svg>
+    </div>
+  );
+}
+
+/* ══ HUD Scan Line ══ */
+function HudScanLine() {
+  return (
+    <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' }}>
+      <div style={{ position: 'absolute', left: 0, right: 0, height: 2, background: 'linear-gradient(90deg,transparent,rgba(0,212,255,0.3),rgba(0,212,255,0.6),rgba(0,212,255,0.3),transparent)', animation: 'scanDown 4s ease-in-out infinite', boxShadow: '0 0 20px rgba(0,212,255,0.3)' }} />
+    </div>
+  );
+}
+
+/* ══ Holographic Card ══ */
+function HoloCard({ children, color = '#00d4ff', style = {}, onClick }) {
+  const [hover, setHover] = useState(false);
+  const [mouse, setMouse] = useState({ x: 0.5, y: 0.5 });
+  const ref = useRef(null);
+  const onMove = useCallback(e => {
+    const r = ref.current?.getBoundingClientRect(); if (!r) return;
+    setMouse({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height });
+  }, []);
+  const tX = hover ? (mouse.y - 0.5) * 10 : 0, tY = hover ? (mouse.x - 0.5) * -10 : 0;
+  return (
+    <div ref={ref} onClick={onClick}
+      onMouseEnter={() => setHover(true)} onMouseLeave={() => { setHover(false); setMouse({ x: 0.5, y: 0.5 }); }} onMouseMove={onMove}
+      style={{
+        position: 'relative', borderRadius: 16, overflow: 'hidden',
+        border: `1px solid ${hover ? color + '60' : 'rgba(255,255,255,0.06)'}`,
+        background: hover ? `radial-gradient(circle at ${mouse.x*100}% ${mouse.y*100}%,${color}12 0%,rgba(255,255,255,0.02) 60%)` : 'rgba(255,255,255,0.02)',
+        transform: hover ? `perspective(600px) rotateX(${tX}deg) rotateY(${tY}deg) scale(1.02)` : 'scale(1)',
+        transition: 'transform .3s ease,border-color .3s,background .3s',
+        boxShadow: hover ? `0 20px 60px rgba(0,0,0,0.4),0 0 30px ${color}20` : '0 4px 20px rgba(0,0,0,0.2)',
+        cursor: onClick ? 'pointer' : 'default', ...style,
+      }}>
+      {hover && <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', background: `radial-gradient(circle at ${mouse.x*100}% ${mouse.y*100}%,${color}08 0%,transparent 70%)` }} />}
+      {hover && ['tl','tr','bl','br'].map(c => (
+        <div key={c} style={{ position: 'absolute', width: 12, height: 12, top: c[0]==='t'?8:'auto', bottom: c[0]==='b'?8:'auto', left: c[1]==='l'?8:'auto', right: c[1]==='r'?8:'auto', borderTop: c[0]==='t'?`1.5px solid ${color}`:'none', borderBottom: c[0]==='b'?`1.5px solid ${color}`:'none', borderLeft: c[1]==='l'?`1.5px solid ${color}`:'none', borderRight: c[1]==='r'?`1.5px solid ${color}`:'none' }} />
+      ))}
+      {children}
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════════════════════
+   MAIN LANDING PAGE
+══════════════════════════════════════════════════════════ */
+const LandingPage = () => {
+  const navigate = useNavigate();
+  const { theme, toggleTheme } = useTheme();
+  const statsRef  = useRef();
+  const inView    = useInView(statsRef);
+  const [scrollY, setScrollY] = useState(0);
+  const [hoverFeature, setHoverFeature] = useState(null);
+  const mouse = useMouse();
+
+  useEffect(() => {
+    const h = () => setScrollY(window.scrollY);
+    window.addEventListener('scroll', h, { passive: true });
+    return () => window.removeEventListener('scroll', h);
+  }, []);
+
+  const users     = useCounter(50000,  2500, inView);
+  const providers = useCounter(2000,   2000, inView);
+  const appts     = useCounter(200000, 2800, inView);
+  const rating    = useCounter(49,     1800, inView);
+
+  return (
+    <div style={{ minHeight: '100vh', background: 'transparent', color: '#e2e8f0', overflowX: 'hidden', fontFamily: "'DM Sans',sans-serif" }}>
+
+      {/* ════ NAVBAR ════ */}
+      <nav style={{
+        position: 'fixed', top: 0, left: 0, right: 0, zIndex: 300,
+        background: scrollY > 60 ? 'linear-gradient(180deg,rgba(4,8,16,0.97),rgba(4,8,16,0.85))' : 'transparent',
+        borderBottom: scrollY > 60 ? '1px solid rgba(0,212,255,0.15)' : 'none',
+        backdropFilter: scrollY > 60 ? 'blur(20px)' : 'none',
+        transition: 'all 0.5s', padding: '16px 48px',
+        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+      }}>
+        <div onClick={() => window.scrollTo(0,0)} style={{ display:'flex', alignItems:'center', gap:10, cursor:'pointer' }}>
+          <ArcReactor size={36} />
+          <span style={{ fontWeight:800, fontSize:20, background:'linear-gradient(135deg,#00d4ff,#6366f1)', WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent' }}>AppointMed</span>
+        </div>
+        <div style={{ display:'flex', gap:32, alignItems:'center' }}>
+          {['Features','Portals','Pricing'].map(s => (
+            <button key={s} onClick={() => document.getElementById(s.toLowerCase())?.scrollIntoView({ behavior:'smooth' })}
+              style={{ background:'none', border:'none', cursor:'pointer', color:'rgba(255,255,255,0.55)', fontSize:14, fontWeight:500, transition:'color .2s' }}
+              onMouseEnter={e => e.currentTarget.style.color='#00d4ff'}
+              onMouseLeave={e => e.currentTarget.style.color='rgba(255,255,255,0.55)'}
+            >{s}</button>
+          ))}
+        </div>
+        <div style={{ display:'flex', gap:12, alignItems:'center' }}>
+          <button onClick={toggleTheme} style={{ background:'rgba(0,212,255,0.06)', border:'1px solid rgba(0,212,255,0.2)', borderRadius:8, padding:'7px 11px', cursor:'pointer', color:'#00d4ff', fontSize:16 }}>
+            {theme === 'dark' ? '☀️' : '🌙'}
+          </button>
+          <button onClick={() => navigate('/login')} style={{ background:'transparent', border:'1px solid rgba(0,212,255,0.35)', borderRadius:9, padding:'8px 20px', cursor:'pointer', color:'#00d4ff', fontWeight:600, fontSize:14, transition:'all .2s' }}>
+            Sign In
+          </button>
+          <button onClick={() => navigate('/register')} style={{ background:'linear-gradient(135deg,#00d4ff,#6366f1)', border:'none', borderRadius:9, padding:'9px 22px', cursor:'pointer', color:'#fff', fontWeight:700, fontSize:14, boxShadow:'0 4px 20px rgba(0,212,255,0.35)', transition:'all .2s' }}
+            onMouseEnter={e => { e.currentTarget.style.transform='translateY(-2px)'; e.currentTarget.style.boxShadow='0 8px 30px rgba(0,212,255,0.5)'; }}
+            onMouseLeave={e => { e.currentTarget.style.transform=''; e.currentTarget.style.boxShadow='0 4px 20px rgba(0,212,255,0.35)'; }}>
+            Get Started →
+          </button>
+        </div>
+      </nav>
+
+      {/* ════ HERO ════ */}
+      <section style={{
+        minHeight: '100vh', display:'flex', alignItems:'center', justifyContent:'center',
+        background: 'radial-gradient(ellipse at 20% 50%,rgba(0,212,255,0.08) 0%,transparent 60%),radial-gradient(ellipse at 80% 20%,rgba(99,102,241,0.10) 0%,transparent 60%)',
+        position:'relative', overflow:'hidden', padding:'100px 40px 80px',
+      }}>
+        <ParticleField />
+        <HudScanLine />
+        <div style={{ position:'absolute', inset:0, pointerEvents:'none', backgroundImage:'linear-gradient(rgba(0,212,255,1) 1px,transparent 1px),linear-gradient(90deg,rgba(0,212,255,1) 1px,transparent 1px)', backgroundSize:'80px 80px', opacity:.022 }} />
+
+        {/* Rotating orbit rings */}
+        <div style={{ position:'absolute', width:750, height:750, top:'50%', left:'50%', transform:'translate(-50%,-50%)', pointerEvents:'none', opacity:.12 }}>
+          <div style={{ position:'absolute', inset:0, border:'1px solid #00d4ff', borderRadius:'50%', animation:'arcRotate 22s linear infinite' }} />
+          <div style={{ position:'absolute', inset:50, border:'1px dashed rgba(0,212,255,0.5)', borderRadius:'50%', animation:'arcRotate 16s linear infinite reverse' }} />
+          <div style={{ position:'absolute', inset:140, border:'1px solid rgba(99,102,241,0.7)', borderRadius:'50%', animation:'arcRotate 11s linear infinite' }} />
+        </div>
+
+        {/* Mouse glow */}
+        <div style={{ position:'absolute', width:500, height:500, borderRadius:'50%', pointerEvents:'none', background:'radial-gradient(circle,rgba(0,212,255,0.05) 0%,transparent 70%)', transform:`translate(${mouse.x-250}px,${mouse.y-250}px)`, transition:'transform .1s linear', top:0, left:0 }} />
+        {/* Centered content */}
+        <div style={{ position:'relative', zIndex:2, maxWidth:1100, width:'100%', display:'flex', justifyContent:'center' }}>
+          <div style={{ maxWidth:680, width:'100%', textAlign:'center' }}>
+            <div style={{ display:'inline-flex', alignItems:'center', gap:10, background:'rgba(0,212,255,0.06)', border:'1px solid rgba(0,212,255,0.25)', borderRadius:28, padding:'7px 20px', marginBottom:28, backdropFilter:'blur(8px)', animation:'fadeSlideDown .6s ease both' }}>
+              <span style={{ width:8, height:8, borderRadius:'50%', background:'#10b981', display:'block', boxShadow:'0 0 8px rgba(16,185,129,0.8)', animation:'arcPulse 1.5s ease infinite' }} />
+              <span style={{ fontSize:12, color:'#00d4ff', fontWeight:600, letterSpacing:'.8px', textTransform:'uppercase' }}>Systems Online · Razorpay + Google Auth Active</span>
+            </div>
+
+            <h1 style={{ fontSize:'clamp(2.4rem,5vw,4.4rem)', lineHeight:1.08, margin:'0 0 24px', fontFamily:"'DM Serif Display',serif", fontWeight:400, animation:'fadeSlideUp .8s ease .1s both' }}>
+              <span style={{ color:'rgba(255,255,255,0.9)' }}>Next-Gen </span>
+              <span style={{ background:'linear-gradient(135deg,#00d4ff 0%,#6366f1 50%,#a855f7 100%)', WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent', backgroundSize:'200% 200%', animation:'gradientFlow 4s ease infinite', filter:'drop-shadow(0 0 30px rgba(0,212,255,0.4))' }}>Healthcare</span>
+              <br /><span style={{ color:'rgba(255,255,255,0.9)' }}>Intelligence</span>
+            </h1>
+
+            <p style={{ fontSize:'clamp(15px,2vw,18px)', color:'rgba(255,255,255,0.5)', maxWidth:480, margin:'0 0 38px', lineHeight:1.8, animation:'fadeSlideUp .8s ease .2s both' }}>
+              Powered by AI. Secured by Razorpay. Built for patients, providers and admins — an Iron Man–grade healthcare command center at your fingertips.
+            </p>
+
+            <div style={{ display:'flex', gap:14, flexWrap:'wrap', animation:'fadeSlideUp .8s ease .3s both' }}>
+              <button onClick={() => navigate('/register')} style={{ background:'linear-gradient(135deg,#00d4ff,#6366f1)', border:'none', borderRadius:12, padding:'15px 32px', cursor:'pointer', color:'#fff', fontWeight:700, fontSize:16, boxShadow:'0 6px 30px rgba(0,212,255,0.4)', transition:'all .25s' }}
+                onMouseEnter={e => { e.currentTarget.style.transform='translateY(-3px)'; e.currentTarget.style.boxShadow='0 12px 40px rgba(0,212,255,0.55)'; }}
+                onMouseLeave={e => { e.currentTarget.style.transform=''; e.currentTarget.style.boxShadow='0 6px 30px rgba(0,212,255,0.4)'; }}>
+                ⚡ Initialize System
+              </button>
+              <button onClick={() => navigate('/login')} style={{ background:'transparent', border:'1.5px solid rgba(0,212,255,0.3)', borderRadius:12, padding:'14px 32px', cursor:'pointer', color:'rgba(255,255,255,0.8)', fontWeight:600, fontSize:16, transition:'all .25s' }}
+                onMouseEnter={e => { e.currentTarget.style.borderColor='#00d4ff'; e.currentTarget.style.color='#00d4ff'; e.currentTarget.style.boxShadow='0 0 20px rgba(0,212,255,0.2)'; }}
+                onMouseLeave={e => { e.currentTarget.style.borderColor='rgba(0,212,255,0.3)'; e.currentTarget.style.color='rgba(255,255,255,0.8)'; e.currentTarget.style.boxShadow='none'; }}>
+                Access Portal
+              </button>
+            </div>
+
+            <div style={{ display:'flex', gap:24, marginTop:40, flexWrap:'wrap', animation:'fadeSlideUp .8s ease .4s both' }}>
+              {[{icon:'🔐',label:'HIPAA Compliant'},{icon:'⚡',label:'Real-time Sync'},{icon:'💳',label:'Razorpay Secured'},{icon:'🤖',label:'AI-Powered'}].map(({ icon, label }) => (
+                <div key={label} style={{ display:'flex', alignItems:'center', gap:6, color:'rgba(255,255,255,0.3)', fontSize:12, fontWeight:500 }}>
+                  <span style={{ fontSize:14 }}>{icon}</span> {label}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+
+      </section>
+
+      {/* ════ HEALTH METRICS ANIMATION ROW ════ */}
+      <section style={{ padding:'40px 40px 0', background:'transparent', overflow:'hidden' }}>
+        <div style={{ maxWidth:1100, margin:'0 auto', display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(200px,1fr))', gap:16 }}>
+          {[
+            { color:'#ec4899', label:'Heart Rate', sub:'72 bpm', value:72, icon:'❤️' },
+            { color:'#00d4ff', label:'Blood Oxygen', sub:'98%', value:98, icon:'🫁' },
+            { color:'#10b981', label:'Health Score', sub:'94/100', value:94, icon:'🏆' },
+            { color:'#a855f7', label:'Appointments', sub:'All clear', value:88, icon:'📅' },
+            { color:'#f59e0b', label:'Loyalty Points', sub:'2,840 pts', value:71, icon:'⭐' },
+          ].map((m,i) => (
+            <NeonCard key={m.label} color={m.color} delay={i*0.08} style={{ padding:'18px 16px' }}>
+              <div style={{ display:'flex', alignItems:'center', gap:10, marginBottom:12 }}>
+                <span style={{ fontSize:22, filter:`drop-shadow(0 0 6px ${m.color})` }}>{m.icon}</span>
+                <div>
+                  <div style={{ fontSize:11, color:'rgba(255,255,255,0.45)', fontWeight:600, letterSpacing:'0.5px', textTransform:'uppercase' }}>{m.label}</div>
+                  <div style={{ fontSize:15, fontWeight:800, color:m.color, fontFamily:'monospace' }}>{m.sub}</div>
+                </div>
+              </div>
+              <div style={{ height:4, borderRadius:4, background:`${m.color}18`, overflow:'hidden' }}>
+                <div style={{ height:'100%', borderRadius:4, background:m.color, width:`${m.value}%`, boxShadow:`0 0 8px ${m.color}70`, transition:'width 1.2s cubic-bezier(0.4,0,0.2,1)', animation:'barFill 1.2s ease forwards' }} />
+              </div>
+            </NeonCard>
+          ))}
+        </div>
+        {/* ECG line spanning full width */}
+        <div style={{ maxWidth:1100, margin:'24px auto 0', padding:'0 4px' }}>
+          <div style={{ background:'rgba(255,255,255,0.015)', border:'1px solid rgba(0,212,255,0.1)', borderRadius:12, padding:'10px 20px', display:'flex', alignItems:'center', gap:16 }}>
+            <div style={{ fontSize:10, color:'rgba(0,212,255,0.5)', fontWeight:700, letterSpacing:'1.5px', textTransform:'uppercase', flexShrink:0 }}>Cardiac Monitor</div>
+            <div style={{ flex:1 }}>
+              <EcgCanvas width={900} height={48} color="#ec4899" speed={1.6} />
+            </div>
+            <div style={{ fontSize:10, color:'rgba(255,255,255,0.3)', fontWeight:600, flexShrink:0 }}>72 BPM ●</div>
+          </div>
+        </div>
+      </section>
+
+      {/* ════ STATS ════ */}
+      <section ref={statsRef} style={{ padding:'80px 40px', background:'linear-gradient(180deg,rgba(4,8,16,1),rgba(0,212,255,0.03),rgba(4,8,16,1))', borderTop:'1px solid rgba(0,212,255,0.1)', borderBottom:'1px solid rgba(0,212,255,0.1)' }}>
+        <div style={{ maxWidth:1000, margin:'0 auto', display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(180px,1fr))', gap:24, textAlign:'center' }}>
+          {[
+            { val:users.toLocaleString()+'+',    label:'Patients Served',      color:'#00d4ff', icon:'👥' },
+            { val:providers.toLocaleString()+'+', label:'Healthcare Providers', color:'#6366f1', icon:'🏥' },
+            { val:appts.toLocaleString()+'+',    label:'Appointments Booked',  color:'#10b981', icon:'📅' },
+            { val:(rating/10).toFixed(1)+' / 5', label:'User Rating',          color:'#f59e0b', icon:'⭐' },
+          ].map(({ val, label, color, icon }, i) => (
+            <div key={label} style={{ padding:'28px 20px', background:`${color}06`, border:`1px solid ${color}18`, borderRadius:16, animation:inView?`fadeSlideUp .6s ease ${i*0.1}s both`:'none', position:'relative', overflow:'hidden' }}>
+              <div style={{ position:'absolute', top:0, left:0, right:0, height:2, background:`linear-gradient(90deg,transparent,${color},transparent)` }} />
+              <div style={{ fontSize:32, marginBottom:10, filter:`drop-shadow(0 0 8px ${color}80)` }}>{icon}</div>
+              <div style={{ fontSize:'2.4rem', fontWeight:800, color, fontFamily:'monospace', textShadow:`0 0 20px ${color}50`, letterSpacing:'-1px' }}>{val}</div>
+              <div style={{ fontSize:13, color:'rgba(255,255,255,0.45)', marginTop:6, fontWeight:500 }}>{label}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* ════ PORTALS ════ */}
+      <section id="portals" style={{ padding:'110px 40px', background:'transparent' }}>
+        <div style={{ maxWidth:1100, margin:'0 auto' }}>
+          <div style={{ textAlign:'center', marginBottom:70 }}>
+            <div style={{ display:'inline-flex', alignItems:'center', gap:8, background:'rgba(0,212,255,0.06)', border:'1px solid rgba(0,212,255,0.2)', borderRadius:24, padding:'5px 18px', marginBottom:18, fontSize:11, color:'#00d4ff', fontWeight:700, textTransform:'uppercase', letterSpacing:2 }}>
+              <span style={{ width:6, height:6, borderRadius:'50%', background:'#00d4ff', boxShadow:'0 0 6px #00d4ff', display:'inline-block' }} /> Three Command Portals
+            </div>
+            <h2 style={{ fontSize:'clamp(1.9rem,4vw,3.2rem)', margin:'0 0 16px', color:'#fff' }}>Suit Up for Your Role</h2>
+            <p style={{ color:'rgba(255,255,255,0.45)', fontSize:18 }}>One platform. Three tailored command centres.</p>
+          </div>
+          <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(300px,1fr))', gap:24 }}>
+            {[
+              { icon:'👤', title:'Patient',              desc:'Book appointments, track health records, pay instantly via Razorpay.',       color:'#6366f1', badge:'ACCESS PORTAL',   features:['Smart booking','Push reminders','Health records','Razorpay payments'] },
+              { icon:'👨‍⚕️', title:'Healthcare Provider', desc:'Manage your clinic, slots, earnings and patient appointments with ease.',   color:'#00d4ff', badge:'PROVIDER HQ',     features:['Slot calendar','Patient tracking','Earnings dashboard','Video consults'] },
+              { icon:'🛡️', title:'Administrator',        desc:'Full platform oversight — users, analytics, audit logs and system config.', color:'#f59e0b', badge:'COMMAND CENTER', features:['User management','Platform analytics','Audit logs','System settings'] },
+            ].map((r, i) => (
+              <HoloCard key={r.title} color={r.color} onClick={() => navigate('/register')} style={{ padding:'40px 32px', animation:`fadeSlideUp .6s ease ${i*0.15}s both` }}>
+                <div style={{ display:'inline-flex', alignItems:'center', gap:6, background:`${r.color}15`, border:`1px solid ${r.color}30`, borderRadius:20, padding:'3px 12px', marginBottom:24, fontSize:10, color:r.color, fontWeight:800, letterSpacing:1.5, textTransform:'uppercase' }}>{r.badge}</div>
+                <div style={{ fontSize:52, marginBottom:20, filter:`drop-shadow(0 0 16px ${r.color}90)` }}>{r.icon}</div>
+                <h3 style={{ fontSize:'1.4rem', marginBottom:12, color:r.color, fontFamily:"'DM Serif Display',serif" }}>{r.title}</h3>
+                <p style={{ color:'rgba(255,255,255,0.5)', lineHeight:1.8, marginBottom:24, fontSize:14 }}>{r.desc}</p>
+                <ul style={{ listStyle:'none', margin:'0 0 28px', display:'flex', flexDirection:'column', gap:8 }}>
+                  {r.features.map(f => (
+                    <li key={f} style={{ display:'flex', alignItems:'center', gap:10, fontSize:13, color:'rgba(255,255,255,0.55)' }}>
+                      <span style={{ color:r.color, fontSize:10, filter:`drop-shadow(0 0 4px ${r.color})` }}>◆</span>{f}
+                    </li>
+                  ))}
+                </ul>
+                <div style={{ color:r.color, fontWeight:700, fontSize:14, display:'flex', alignItems:'center', gap:6 }}>Initialize → <span style={{ fontSize:18 }}>⚡</span></div>
+              </HoloCard>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ════ FEATURES ════ */}
+      <section id="features" style={{ padding:'110px 40px', background:'linear-gradient(180deg,rgba(4,8,16,1),rgba(0,8,20,1))', borderTop:'1px solid rgba(0,212,255,0.08)' }}>
+        <div style={{ maxWidth:1100, margin:'0 auto' }}>
+          <div style={{ textAlign:'center', marginBottom:70 }}>
+            <h2 style={{ fontSize:'clamp(1.9rem,4vw,3.2rem)', margin:'0 0 16px', color:'#fff' }}>Mission-Critical Features</h2>
+            <p style={{ color:'rgba(255,255,255,0.45)', fontSize:18 }}>Every feature engineered for peak healthcare performance</p>
+          </div>
+          <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill,minmax(240px,1fr))', gap:18 }}>
+            {FEATURES.map((f, i) => (
+              <HoloCard key={f.title} color={f.color} style={{ padding:'28px 24px', animation:`fadeSlideUp .5s ease ${i*0.05}s both` }}
+                onMouseEnter={() => setHoverFeature(i)} onMouseLeave={() => setHoverFeature(null)}>
+                <div style={{ width:52, height:52, borderRadius:14, marginBottom:18, background:f.accent, border:`1px solid ${f.color}30`, display:'flex', alignItems:'center', justifyContent:'center', fontSize:26, filter:hoverFeature===i?`drop-shadow(0 0 12px ${f.color}80)`:'none', transition:'filter .3s' }}>{f.icon}</div>
+                <h3 style={{ fontSize:'1rem', fontWeight:700, marginBottom:8, color:hoverFeature===i?f.color:'rgba(255,255,255,0.85)', transition:'color .2s' }}>{f.title}</h3>
+                <p style={{ fontSize:13, color:'rgba(255,255,255,0.4)', lineHeight:1.75, margin:0 }}>{f.desc}</p>
+              </HoloCard>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ════ TESTIMONIALS ════ */}
+      <section style={{ padding:'110px 40px', background:'transparent' }}>
+        <div style={{ maxWidth:1000, margin:'0 auto' }}>
+          <div style={{ textAlign:'center', marginBottom:70 }}>
+            <h2 style={{ fontSize:'clamp(1.9rem,4vw,3.2rem)', margin:'0 0 14px', color:'#fff' }}>Pilot Reports</h2>
+            <p style={{ color:'rgba(255,255,255,0.4)', fontSize:18 }}>From the field — real users, real results</p>
+          </div>
+          <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(280px,1fr))', gap:22 }}>
+            {TESTIMONIALS.map((t, i) => (
+              <HoloCard key={t.name} color="#00d4ff" style={{ padding:'32px 28px', animation:`fadeSlideUp .5s ease ${i*0.15}s both` }}>
+                <div style={{ display:'flex', gap:3, marginBottom:16 }}>
+                  {[...Array(t.rating)].map((_,j) => <span key={j} style={{ color:'#f59e0b', fontSize:16, filter:'drop-shadow(0 0 4px rgba(245,158,11,0.6))' }}>★</span>)}
+                </div>
+                <p style={{ color:'rgba(255,255,255,0.6)', fontSize:14, lineHeight:1.85, marginBottom:22, fontStyle:'italic' }}>"{t.text}"</p>
+                <div style={{ display:'flex', alignItems:'center', gap:14, paddingTop:18, borderTop:'1px solid rgba(0,212,255,0.1)' }}>
+                  <div style={{ width:44, height:44, borderRadius:'50%', background:'linear-gradient(135deg,#00d4ff22,#6366f133)', border:'1.5px solid rgba(0,212,255,0.3)', display:'flex', alignItems:'center', justifyContent:'center', fontSize:22 }}>{t.avatar}</div>
+                  <div>
+                    <div style={{ fontWeight:700, fontSize:14, color:'rgba(255,255,255,0.85)' }}>{t.name}</div>
+                    <div style={{ fontSize:12, color:'#00d4ff', fontWeight:600 }}>{t.role}</div>
+                  </div>
+                </div>
+              </HoloCard>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ════ PRICING ════ */}
+      <section id="pricing" style={{ padding:'110px 40px', background:'linear-gradient(180deg,rgba(4,8,16,1),rgba(0,4,12,1))', borderTop:'1px solid rgba(0,212,255,0.08)' }}>
+        <div style={{ maxWidth:1000, margin:'0 auto' }}>
+          <div style={{ textAlign:'center', marginBottom:70 }}>
+            <h2 style={{ fontSize:'clamp(1.9rem,4vw,3.2rem)', margin:'0 0 14px', color:'#fff' }}>Choose Your Suit</h2>
+            <p style={{ color:'rgba(255,255,255,0.4)', fontSize:18 }}>Start free. Upgrade when you need more firepower.</p>
+          </div>
+          <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fit,minmax(270px,1fr))', gap:22, alignItems:'start' }}>
+            {PLANS.map((p, i) => (
+              <div key={p.name} style={{ position:'relative', borderRadius:20, overflow:'hidden', background:p.highlight?'linear-gradient(145deg,rgba(0,212,255,0.07),rgba(99,102,241,0.07))':'rgba(255,255,255,0.02)', border:p.highlight?'1.5px solid rgba(0,212,255,0.4)':'1px solid rgba(255,255,255,0.06)', padding:'40px 30px', boxShadow:p.highlight?'0 0 60px rgba(0,212,255,0.12)':'none', animation:`fadeSlideUp .6s ease ${i*0.1}s both` }}>
+                {p.highlight && <div style={{ position:'absolute', top:0, left:0, right:0, height:2, background:'linear-gradient(90deg,transparent,#00d4ff,#6366f1,transparent)' }} />}
+                {p.highlight && <div style={{ position:'absolute', top:18, right:18, background:'linear-gradient(135deg,#00d4ff,#6366f1)', borderRadius:20, padding:'3px 14px', fontSize:10, fontWeight:800, color:'#fff', textTransform:'uppercase', letterSpacing:1 }}>Recommended</div>}
+                <div style={{ fontSize:11, color:p.color, fontWeight:800, letterSpacing:2, textTransform:'uppercase', marginBottom:12 }}>{p.name} TIER</div>
+                <div style={{ marginBottom:28 }}>
+                  <span style={{ fontSize:'2.8rem', fontWeight:800, color:p.highlight?'#00d4ff':'#fff', fontFamily:'monospace', letterSpacing:'-2px' }}>{p.price===0?'FREE':`₹${p.price}`}</span>
+                  {p.price>0 && <span style={{ color:'rgba(255,255,255,0.35)', fontSize:14 }}> / month</span>}
+                </div>
+                <ul style={{ listStyle:'none', margin:'0 0 30px', display:'flex', flexDirection:'column', gap:12 }}>
+                  {p.features.map(f => (
+                    <li key={f} style={{ display:'flex', alignItems:'center', gap:10, fontSize:14, color:'rgba(255,255,255,0.5)' }}>
+                      <span style={{ color:p.highlight?'#00d4ff':p.color, fontWeight:800 }}>✓</span> {f}
+                    </li>
+                  ))}
+                </ul>
+                <button onClick={() => navigate('/register')} style={{ width:'100%', padding:'13px', background:p.highlight?'linear-gradient(135deg,#00d4ff,#6366f1)':'transparent', border:p.highlight?'none':`1px solid ${p.color}40`, borderRadius:10, cursor:'pointer', color:p.highlight?'#fff':p.color, fontWeight:700, fontSize:14, boxShadow:p.highlight?'0 4px 20px rgba(0,212,255,0.35)':'none', transition:'all .2s' }}
+                  onMouseEnter={e => e.currentTarget.style.transform='translateY(-2px)'}
+                  onMouseLeave={e => e.currentTarget.style.transform=''}>
+                  {p.cta}
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* ════ CTA ════ */}
+      <section style={{ padding:'120px 40px', textAlign:'center', background:'radial-gradient(ellipse at center top,rgba(0,212,255,0.1) 0%,rgba(4,8,16,1) 60%)', position:'relative', overflow:'hidden', borderTop:'1px solid rgba(0,212,255,0.1)' }}>
+        <div style={{ position:'absolute', inset:0, backgroundImage:'linear-gradient(rgba(0,212,255,1) 1px,transparent 1px),linear-gradient(90deg,rgba(0,212,255,1) 1px,transparent 1px)', backgroundSize:'80px 80px', opacity:.015, pointerEvents:'none' }} />
+        <div style={{ position:'relative', zIndex:1, maxWidth:640, margin:'0 auto' }}>
+          <ArcReactor size={100} style={{ margin:'0 auto 32px' }} />
+          <h2 style={{ fontSize:'clamp(2rem,5vw,3.8rem)', color:'#fff', marginBottom:18, fontFamily:"'DM Serif Display',serif", fontWeight:400, textShadow:'0 0 40px rgba(0,212,255,0.3)', lineHeight:1.15 }}>
+            Ready to Power Up<br />
+            <span style={{ background:'linear-gradient(135deg,#00d4ff,#6366f1)', WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent' }}>Your Healthcare?</span>
+          </h2>
+          <p style={{ color:'rgba(255,255,255,0.5)', fontSize:18, marginBottom:44, lineHeight:1.75 }}>
+            Join 50,000+ users who trust AppointMed.<br />Free to start — no credit card required.
+          </p>
+          <button onClick={() => navigate('/register')} style={{ background:'linear-gradient(135deg,#00d4ff,#6366f1)', border:'none', borderRadius:14, padding:'18px 48px', color:'#fff', fontWeight:700, fontSize:18, cursor:'pointer', boxShadow:'0 8px 40px rgba(0,212,255,0.45)', transition:'all .25s' }}
+            onMouseEnter={e => { e.currentTarget.style.transform='translateY(-4px) scale(1.02)'; e.currentTarget.style.boxShadow='0 16px 60px rgba(0,212,255,0.6)'; }}
+            onMouseLeave={e => { e.currentTarget.style.transform=''; e.currentTarget.style.boxShadow='0 8px 40px rgba(0,212,255,0.45)'; }}>
+            ⚡ Launch AppointMed Free
+          </button>
+        </div>
+      </section>
+
+      {/* ════ FOOTER ════ */}
+      <footer style={{ background:'rgba(2,5,12,0.98)', borderTop:'1px solid rgba(0,212,255,0.1)', padding:'32px 48px', display:'flex', justifyContent:'space-between', alignItems:'center', flexWrap:'wrap', gap:16 }}>
+        <div style={{ display:'flex', alignItems:'center', gap:12 }}>
+          <ArcReactor size={28} />
+          <span style={{ fontWeight:800, fontSize:16, background:'linear-gradient(135deg,#00d4ff,#6366f1)', WebkitBackgroundClip:'text', WebkitTextFillColor:'transparent' }}>AppointMed</span>
+          <span style={{ color:'rgba(255,255,255,0.2)', fontSize:13 }}>· Next-Gen Healthcare Intelligence</span>
+        </div>
+        <div style={{ color:'rgba(255,255,255,0.2)', fontSize:13 }}>© 2026 AppointMed · HIPAA Compliant · Powered by Razorpay</div>
+      </footer>
+
+      <style>{`
+        @keyframes arcRotate  { to { transform: rotate(360deg); } }
+        @keyframes arcPulse   { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.5;transform:scale(1.15)} }
+        @keyframes scanDown   { 0%{top:-2px;opacity:0} 10%{opacity:1} 90%{opacity:1} 100%{top:100%;opacity:0} }
+        @keyframes gradientFlow { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
+        @keyframes fadeSlideUp   { from{opacity:0;transform:translateY(22px)} to{opacity:1;transform:none} }
+        @keyframes fadeSlideDown { from{opacity:0;transform:translateY(-14px)} to{opacity:1;transform:none} }
+      
+        @keyframes neonFlicker  { 0%,94%,100%{text-shadow:0 0 10px #00d4ff,0 0 24px #00d4ff,0 0 48px #6366f1} 95%,97%{text-shadow:none} }
+        @keyframes neonGlow     { 0%,100%{text-shadow:0 0 14px #00d4ff,0 0 32px #00d4ff,0 0 60px rgba(0,212,255,0.45)} 50%{text-shadow:0 0 22px #00d4ff,0 0 55px #00d4ff,0 0 100px rgba(0,212,255,0.65)} }
+        @keyframes chromaShift  { 0%{filter:drop-shadow(0 0 8px #00d4ff)} 33%{filter:drop-shadow(0 0 8px #a855f7)} 66%{filter:drop-shadow(0 0 8px #ec4899)} 100%{filter:drop-shadow(0 0 8px #00d4ff)} }
+        @keyframes pulseLetters { 0%,100%{letter-spacing:0px} 50%{letter-spacing:1.5px} }
+        @keyframes shimmerBtn   { 0%{transform:translateX(-100%)} 100%{transform:translateX(200%)} }
+        @keyframes aiFloat      { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+        @keyframes rgbSplit     { 0%,100%{text-shadow:2px 0 #ff0090,-2px 0 #00d4ff} 50%{text-shadow:-2px 0 #00d4ff,2px 0 #ec4899} }
+        .landing-neon-h1 { animation: neonFlicker 7s ease infinite !important; }
+        .landing-neon-h2 { animation: neonGlow 4.5s ease-in-out infinite !important; }
+`}</style>
+    </div>
+  );
+};
+
+export default LandingPage;
